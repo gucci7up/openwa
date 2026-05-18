@@ -96,6 +96,20 @@ export interface InfraStatus {
   engine: { type: string; headless: boolean };
 }
 
+export interface AutoReplyConfig {
+  sessionId: string;
+  enabled: boolean;
+  ignoreGroups: boolean;
+  cooldownSeconds: number;
+  matchRegex?: string | null;
+  type: 'text' | 'image' | 'document';
+  text?: string | null;
+  mediaUrl?: string | null;
+  mimetype?: string | null;
+  filename?: string | null;
+  caption?: string | null;
+}
+
 export interface SaveConfigPayload {
   database?: {
     type: 'sqlite' | 'postgres';
@@ -214,6 +228,15 @@ export const webhookApi = {
   test: (sessionId: string, id: string) =>
     request<{ success: boolean; statusCode?: number; error?: string }>(`/sessions/${sessionId}/webhooks/${id}/test`, {
       method: 'POST',
+    }),
+};
+
+export const autoReplyApi = {
+  get: (sessionId: string) => request<AutoReplyConfig>(`/sessions/${sessionId}/auto-reply`),
+  upsert: (sessionId: string, data: Omit<AutoReplyConfig, 'sessionId'>) =>
+    request<AutoReplyConfig>(`/sessions/${sessionId}/auto-reply`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
     }),
 };
 

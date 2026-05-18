@@ -59,6 +59,7 @@
     "webhooks": "Webhooks",
     "apiKeys": "מפתחות API",
     "messageTester": "בדיקת הודעות",
+    "autoReply": "מענה אוטומטי",
     "infrastructure": "תשתית",
     "plugins": "תוספים",
     "logs": "לוגים"

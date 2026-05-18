@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   sessionApi,
   webhookApi,
+  autoReplyApi,
   apiKeyApi,
   auditApi,
   infraApi,
@@ -15,6 +16,7 @@ export const queryKeys = {
   sessions: ['sessions'] as const,
   sessionStats: ['sessions', 'stats'] as const,
   sessionGroups: (sessionId: string) => ['sessions', sessionId, 'groups'] as const,
+  autoReply: (sessionId: string) => ['sessions', sessionId, 'autoReply'] as const,
   webhooks: ['webhooks'] as const,
   apiKeys: ['apiKeys'] as const,
   logs: (params: { severity?: string; page: number; limit: number }) =>
@@ -90,6 +92,26 @@ export function useStopSessionMutation() {
     mutationFn: (id: string) => sessionApi.stop(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
+export function useAutoReplyConfigQuery(sessionId: string) {
+  return useQuery({
+    queryKey: queryKeys.autoReply(sessionId),
+    queryFn: () => autoReplyApi.get(sessionId),
+    enabled: !!sessionId,
+    staleTime: 15_000,
+  });
+}
+
+export function useUpsertAutoReplyConfigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { sessionId: string; data: Parameters<typeof autoReplyApi.upsert>[1] }) =>
+      autoReplyApi.upsert(params.sessionId, params.data),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.autoReply(variables.sessionId) });
     },
   });
 }

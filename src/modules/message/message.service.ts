@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SessionService } from '../session/session.service';
@@ -14,13 +14,77 @@ export interface GetMessagesOptions {
 }
 
 @Injectable()
-export class MessageService {
+export class MessageService implements OnModuleInit {
+  private readonly logger = new Logger(MessageService.name);
+  private readonly autoReplyLastSentAt = new Map<string, number>();
+
   constructor(
     @InjectRepository(Message, 'data')
     private readonly messageRepository: Repository<Message>,
     private readonly sessionService: SessionService,
     private readonly hookManager: HookManager,
   ) {}
+
+  onModuleInit(): void {
+    const enabled = process.env.AUTO_REPLY_ENABLED === 'true';
+    if (!enabled) {
+      return;
+    }
+
+    const replyText = process.env.AUTO_REPLY_TEXT?.trim() || 'Hola! Ya recibí tu mensaje.';
+    const ignoreGroups = process.env.AUTO_REPLY_IGNORE_GROUPS !== 'false';
+    const cooldownSecondsRaw = process.env.AUTO_REPLY_COOLDOWN_SECONDS || '30';
+    const cooldownSeconds = Number.isFinite(Number(cooldownSecondsRaw)) ? Math.max(0, parseInt(cooldownSecondsRaw, 10)) : 30;
+    const matchRegexRaw = process.env.AUTO_REPLY_MATCH_REGEX?.trim();
+    const matchRegex = matchRegexRaw ? new RegExp(matchRegexRaw, 'i') : null;
+
+    this.hookManager.register(
+      'builtin:auto-reply',
+      'message:received',
+      async ctx => {
+        const sessionId = ctx.sessionId;
+        const message = ctx.data as unknown as {
+          fromMe?: boolean;
+          isGroup?: boolean;
+          chatId?: string;
+          body?: string;
+          type?: string;
+        };
+
+        if (!sessionId) return { continue: true, data: ctx.data };
+        if (!message || typeof message !== 'object') return { continue: true, data: ctx.data };
+        if (message.fromMe) return { continue: true, data: ctx.data };
+
+        const chatId = typeof message.chatId === 'string' ? message.chatId : '';
+        if (!chatId) return { continue: true, data: ctx.data };
+
+        const isGroup = Boolean(message.isGroup) || chatId.endsWith('@g.us');
+        if (ignoreGroups && isGroup) return { continue: true, data: ctx.data };
+
+        const body = typeof message.body === 'string' ? message.body : '';
+        if (matchRegex && !matchRegex.test(body)) return { continue: true, data: ctx.data };
+
+        const key = `${sessionId}:${chatId}`;
+        const now = Date.now();
+        const lastSentAt = this.autoReplyLastSentAt.get(key);
+        if (cooldownSeconds > 0 && lastSentAt && now - lastSentAt < cooldownSeconds * 1000) {
+          return { continue: true, data: ctx.data };
+        }
+
+        try {
+          await this.sendText(sessionId, { chatId, text: replyText });
+          this.autoReplyLastSentAt.set(key, now);
+        } catch (error) {
+          this.logger.warn('Auto-reply failed', { sessionId, chatId, error: error instanceof Error ? error.message : String(error) });
+        }
+
+        return { continue: true, data: ctx.data };
+      },
+      50,
+    );
+
+    this.logger.log('Auto-reply enabled');
+  }
 
   async sendText(sessionId: string, dto: SendTextMessageDto): Promise<MessageResponseDto> {
     // Execute hook before sending - plugins can modify or block

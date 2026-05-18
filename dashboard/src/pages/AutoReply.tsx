@@ -28,20 +28,21 @@ export function AutoReply() {
   const upsertMutation = useUpsertAutoReplyConfigMutation();
 
   const initial = useMemo(() => {
-    return (
-      config || {
-        sessionId,
-        enabled: false,
-        ignoreGroups: true,
-        cooldownSeconds: 30,
-        matchRegex: null,
-        type: 'text',
-        text: '',
-        mediaUrl: '',
-        filename: '',
-        caption: '',
-      }
-    );
+    const defaults: AutoReplyConfig = {
+      sessionId,
+      enabled: false,
+      ignoreGroups: true,
+      cooldownSeconds: 30,
+      matchRegex: null,
+      type: 'text',
+      text: null,
+      mediaUrl: null,
+      mimetype: null,
+      filename: null,
+      caption: null,
+    };
+
+    return config ?? defaults;
   }, [config, sessionId]);
 
   const [enabled, setEnabled] = useState(false);
@@ -60,7 +61,7 @@ export function AutoReply() {
     setIgnoreGroups(initial.ignoreGroups ?? true);
     setCooldownSeconds(typeof initial.cooldownSeconds === 'number' ? initial.cooldownSeconds : 30);
     setMatchRegex(initial.matchRegex || '');
-    setType(initial.type || 'text');
+    setType(initial.type);
     setText(initial.text || '');
     setMediaUrl(initial.mediaUrl || '');
     setFilename(initial.filename || '');
